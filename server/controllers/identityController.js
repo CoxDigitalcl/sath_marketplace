@@ -4,6 +4,7 @@ import { pool } from '../config/db.js';
 import logger from '../config/logger.js';
 import AlertService, { SEVERITY } from '../services/alertService.js';
 import { createAccessToken, verifyAccessToken } from '../services/sessionSecurity.js';
+import { normalizeCoverageInput } from '../../shared/chileLocations.js';
 
 const SALT_ROUNDS = 10;
 
@@ -27,6 +28,7 @@ export const register = async (req, res, next) => {
     const client = await pool.connect();
     try {
         const { email, password, role, fullName, phone } = req.body;
+        const coverage = role === 'provider' ? normalizeCoverageInput(req.body) : null;
         const normalizedEmail = email.toLowerCase();
         const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
@@ -42,16 +44,19 @@ export const register = async (req, res, next) => {
         if (role === 'provider') {
             await client.query(
                 `INSERT INTO provider_profiles
-                    (user_id, full_name, rut, phone, is_verified, bio, coverage_area, coverage_communes)
-                 VALUES ($1, $2, $3, $4, FALSE, $5, $6, $7::jsonb)`,
+                    (user_id, full_name, rut, phone, is_verified, bio, coverage_area,
+                     coverage_communes, coverage_region_code, coverage_region_name)
+                 VALUES ($1, $2, $3, $4, FALSE, $5, $6, $7::jsonb, $8, $9)`,
                 [
                     user.id,
                     fullName || 'Proveedor',
                     `TEMP-${crypto.randomBytes(6).toString('hex')}`,
                     phone || null,
                     'Pendiente de configurar',
-                    'Pendiente',
-                    JSON.stringify([])
+                    coverage.coverage_area,
+                    JSON.stringify(coverage.coverage_communes),
+                    coverage.coverage_region_code,
+                    coverage.coverage_region_name
                 ]
             );
         }

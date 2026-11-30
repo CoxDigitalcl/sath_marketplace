@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAuthStore } from '../stores/authStore';
 import { Eye, EyeOff, Loader2, ArrowRight, Briefcase, TrendingUp, CheckCircle, DollarSign, BarChart3 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import LocationCoverageSelector from './common/LocationCoverageSelector';
 
 interface ProviderRegistrationFormProps {
   navigateTo: (page: Page) => void;
@@ -77,6 +78,8 @@ const ProviderRegistrationForm: React.FC<ProviderRegistrationFormProps> = ({ nav
     phone: '',
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [coverageRegionCode, setCoverageRegionCode] = useState('');
+  const [coverageCommunes, setCoverageCommunes] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const login = useAuthStore((state) => state.login);
 
@@ -95,7 +98,9 @@ const ProviderRegistrationForm: React.FC<ProviderRegistrationFormProps> = ({ nav
         password: formData.password,
         fullName: formData.fullName,
         phone: formData.phone,
-        role: 'provider'
+        role: 'provider',
+        coverage_region_code: coverageRegionCode,
+        coverage_communes: coverageCommunes,
       });
 
       if (registerRes.data.status !== 'success') {
@@ -222,6 +227,16 @@ const ProviderRegistrationForm: React.FC<ProviderRegistrationFormProps> = ({ nav
                 </div>
               )}
             </div>
+
+            <LocationCoverageSelector
+              regionCode={coverageRegionCode}
+              communes={coverageCommunes}
+              onRegionChange={setCoverageRegionCode}
+              onCommunesChange={setCoverageCommunes}
+              label="Región de atención"
+              helperText="Selecciona tu región y al menos una comuna donde prestarás servicios. Esta cobertura se usará en tus servicios presenciales e híbridos."
+              required
+            />
 
             <button
               type="submit"

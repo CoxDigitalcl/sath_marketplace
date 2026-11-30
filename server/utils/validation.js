@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeCoverageInput } from '../../shared/chileLocations.js';
 
 // Register Schema
 // Validates email, password strength, and role
@@ -14,6 +15,19 @@ export const registerSchema = z.object({
     }),
     fullName: z.string().optional(), // Optional for client, required logic for provider handled in controller or frontend
     phone: z.string().optional(),
+    coverage_region_code: z.string().optional(),
+    coverage_communes: z.array(z.string()).optional(),
+}).superRefine((value, context) => {
+    if (value.role !== 'provider') return;
+    try {
+        normalizeCoverageInput(value);
+    } catch (error) {
+        context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [value.coverage_region_code ? 'coverage_communes' : 'coverage_region_code'],
+            message: `Define tu cobertura: selecciona una región y al menos una comuna válida. ${error.message}`,
+        });
+    }
 });
 
 // Login Schema

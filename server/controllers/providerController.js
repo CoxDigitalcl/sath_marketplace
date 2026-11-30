@@ -1,6 +1,6 @@
 import { pool } from '../config/db.js';
 import logger from '../config/logger.js';
-import { buildCoverageArea, normalizeOptionalCoverageInput, parseCoverageCommunes } from '../../shared/chileLocations.js';
+import { buildCoverageArea, normalizeCoverageInput, parseCoverageCommunes } from '../../shared/chileLocations.js';
 import cacheService from '../services/cacheService.js';
 import { notifyAdmin } from '../services/notificationService.js';
 import { notifyAllAdmins } from './notificationController.js';
@@ -217,7 +217,7 @@ export const updateProfile = async (req, res, next) => {
 
         if (hasCoverageInput) {
             try {
-                normalizedCoverage = normalizeOptionalCoverageInput({
+                normalizedCoverage = normalizeCoverageInput({
                     coverage_region_code,
                     coverage_communes
                 });

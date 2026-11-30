@@ -9,7 +9,9 @@ import { createServiceRevisionSchema } from '../utils/serviceRevisionValidation.
 test('registration accepts client and provider but cannot assign an administrative role', () => {
     const body = { email: 'person@example.test', password: 'StrongPassword123' };
     for (const role of ['client', 'provider']) {
-        assert.equal(registerSchema.safeParse({ ...body, role }).success, true);
+        const coverage = role === 'provider'
+            ? { coverage_region_code: 'RM', coverage_communes: ['Providencia'] } : {};
+        assert.equal(registerSchema.safeParse({ ...body, role, ...coverage }).success, true);
     }
     const result = registerSchema.safeParse({ ...body, role: 'admin' });
     assert.equal(result.success, false);

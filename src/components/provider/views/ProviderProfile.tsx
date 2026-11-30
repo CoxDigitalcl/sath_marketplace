@@ -324,8 +324,8 @@ const ProviderProfile: React.FC = () => {
         }
 
         const coverageCommunes = Array.isArray(profile.coverageCommunes) ? profile.coverageCommunes : [];
-        if (profile.coverageRegionCode && coverageCommunes.length === 0) {
-            toast.error('Selecciona al menos una comuna para la cobertura del servicio.');
+        if (!profile.coverageRegionCode || coverageCommunes.length === 0) {
+            toast.error('Selecciona una región y al menos una comuna para la cobertura del servicio.');
             return;
         }
 

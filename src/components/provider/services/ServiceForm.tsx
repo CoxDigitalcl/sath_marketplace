@@ -7,6 +7,7 @@ import VideoPlayer from '../../common/VideoPlayer';
 import MediaGalleryUploader from '../../common/MediaGalleryUploader';
 import FreightVehicleManager from './FreightVehicleManager';
 import toast from 'react-hot-toast';
+import { normalizeCoverageInput } from '../../../../shared/chileLocations.js';
 
 interface ServiceFormProps {
     service: Service | null;
@@ -149,9 +150,17 @@ const ServiceForm: React.FC<ServiceFormProps> = ({ service, onSave, onCancel }) 
     const [formData, setFormData] = useState<Omit<Service, 'id'>>(initialFormData);
     const [providerCoverage, setProviderCoverage] = useState<{
         coverage_area?: string;
+        coverage_region_code?: string;
         coverage_region_name?: string;
         coverage_communes?: string[];
     } | null>(null);
+    const coverageSectionRef = useRef<HTMLDivElement>(null);
+    const [coverageError, setCoverageError] = useState('');
+    let hasValidProviderCoverage = false;
+    try {
+        normalizeCoverageInput(providerCoverage || {});
+        hasValidProviderCoverage = true;
+    } catch { /* The profile may still be loading or lack valid coverage. */ }
 
     // Freight-specific state
     const [freightVehicles, setFreightVehicles] = useState<FreightVehicle[]>([]);
@@ -341,6 +350,7 @@ const ServiceForm: React.FC<ServiceFormProps> = ({ service, onSave, onCancel }) 
                 if (!profile) return;
                 setProviderCoverage({
                     coverage_area: profile.coverage_area || '',
+                    coverage_region_code: profile.coverage_region_code || '',
                     coverage_region_name: profile.coverage_region_name || '',
                     coverage_communes: Array.isArray(profile.coverage_communes) ? profile.coverage_communes : [],
                 });
@@ -467,6 +477,13 @@ const ServiceForm: React.FC<ServiceFormProps> = ({ service, onSave, onCancel }) 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
 
+        if (formData.type !== 'online' && !hasValidProviderCoverage) {
+            setCoverageError('Debes definir una región y al menos una comuna en Perfil y KYC antes de guardar este servicio.');
+            coverageSectionRef.current?.focus();
+            return;
+        }
+        setCoverageError('');
+
         // Catch an unfinished selection even when other categories are already saved.
         if ((selectedCatId && !categoryAlreadyAdded) || formData.categories.length === 0) {
             setCategoryError(selectedSub
@@ -525,25 +542,26 @@ const ServiceForm: React.FC<ServiceFormProps> = ({ service, onSave, onCancel }) 
         <form onSubmit={handleSubmit} className="bg-white p-4 sm:p-6 rounded-lg shadow-sm border border-gray-200 space-y-6">
             <h2 className="text-xl font-bold text-gray-800">{service ? 'Editar Servicio' : 'Crear Nuevo Servicio'}</h2>
 
-            <div className={`rounded-lg border p-4 ${providerCoverageSummary ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}`}>
+            <div ref={coverageSectionRef} tabIndex={-1} aria-labelledby="service-coverage-heading" aria-describedby={coverageError ? 'service-coverage-error' : undefined} className={`rounded-lg border p-4 ${hasValidProviderCoverage ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}`}>
                 <div className="flex items-start gap-3">
                     <MapPin className={`mt-0.5 h-5 w-5 flex-shrink-0 ${providerCoverageSummary ? 'text-green-600' : 'text-amber-600'}`} />
                     <div className="min-w-0">
-                        <h3 className={`text-sm font-bold ${providerCoverageSummary ? 'text-green-900' : 'text-amber-900'}`}>
+                        <h3 id="service-coverage-heading" className={`text-sm font-bold ${hasValidProviderCoverage ? 'text-green-900' : 'text-amber-900'}`}>
                             Cobertura heredada del perfil
                         </h3>
-                        {providerCoverageSummary ? (
+                        {hasValidProviderCoverage ? (
                             <>
                                 <p className="mt-1 text-sm text-green-800">
-                                    Este servicio usara la cobertura configurada en Perfil y KYC.
+                                    Los servicios presenciales e híbridos usan esta cobertura de Perfil y KYC.
                                 </p>
                                 <p className="mt-2 line-clamp-2 text-sm font-medium text-green-900">{providerCoverageSummary}</p>
                             </>
                         ) : (
                             <p className="mt-1 text-sm text-amber-800">
-                                Aun no tienes region y comunas configuradas. Ve a Perfil y KYC para definir donde atiendes servicios presenciales.
+                                Es obligatorio definir una región y al menos una comuna en Perfil y KYC para guardar servicios presenciales o híbridos.
                             </p>
                         )}
+                        {coverageError && <p id="service-coverage-error" className="mt-2 text-sm font-semibold text-red-700">{coverageError}</p>}
                     </div>
                 </div>
             </div>
