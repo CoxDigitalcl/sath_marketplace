@@ -33,6 +33,9 @@ const LocationCoverageSelector: React.FC<LocationCoverageSelectorProps> = ({
     const helperTextId = `${componentId}-helper`;
     const selectedCommunesId = `${componentId}-selected`;
     const communeGroupId = `${componentId}-communes`;
+    const communeHelpId = `${componentId}-commune-help`;
+    const communeErrorId = `${componentId}-commune-error`;
+    const [communeValidationAttempted, setCommuneValidationAttempted] = React.useState(false);
 
     const regions = CHILE_REGIONS as ChileRegion[];
 
@@ -47,10 +50,13 @@ const LocationCoverageSelector: React.FC<LocationCoverageSelectorProps> = ({
     );
 
     const selectedCommuneSet = useMemo(() => new Set(selectedCommunes), [selectedCommunes]);
+    const hasValidCommune = availableCommunes.some((commune) => selectedCommuneSet.has(commune));
+    const showCommuneError = required && communeValidationAttempted && !hasValidCommune && Boolean(regionCode);
 
     const handleRegionChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
         onRegionChange(event.target.value);
         onCommunesChange([]);
+        setCommuneValidationAttempted(false);
     };
 
     const handleCommuneToggle = (commune: string) => {
@@ -93,6 +99,7 @@ const LocationCoverageSelector: React.FC<LocationCoverageSelectorProps> = ({
 
                 <select
                     id={regionSelectId}
+                    name="coverage_region_code"
                     value={regionCode}
                     onChange={handleRegionChange}
                     required={required}
@@ -133,13 +140,22 @@ const LocationCoverageSelector: React.FC<LocationCoverageSelectorProps> = ({
             <fieldset
                 id={communeGroupId}
                 disabled={!regionCode}
-                aria-describedby={selectedCommunes.length > 0 ? selectedCommunesId : undefined}
-                aria-required={required}
+                aria-describedby={`${communeHelpId}${selectedCommunes.length > 0 ? ` ${selectedCommunesId}` : ''}${showCommuneError ? ` ${communeErrorId}` : ''}`}
                 className="space-y-2"
             >
                 <legend className="text-sm font-medium text-gray-700">
                     {mode === 'single' ? 'Comuna' : 'Comunas'}
+                    {required && <span> (obligatorio)</span>}
                 </legend>
+
+                <p id={communeHelpId} className="text-sm text-gray-500">
+                    {mode === 'single' ? 'Selecciona una comuna.' : 'Selecciona al menos una comuna.'}
+                </p>
+                {showCommuneError && (
+                    <p id={communeErrorId} className="text-sm font-medium text-red-700">
+                        Debes seleccionar al menos una comuna para continuar.
+                    </p>
+                )}
 
                 {!regionCode ? (
                     <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-4 text-sm text-gray-500">
@@ -151,7 +167,7 @@ const LocationCoverageSelector: React.FC<LocationCoverageSelectorProps> = ({
                     </p>
                 ) : (
                     <div className="grid max-h-56 gap-1 overflow-y-auto rounded-lg border border-gray-200 bg-white p-2 sm:grid-cols-2">
-                        {availableCommunes.map((commune) => {
+                        {availableCommunes.map((commune, index) => {
                             const isSelected = selectedCommuneSet.has(commune);
                             const inputType = mode === 'single' ? 'radio' : 'checkbox';
 
@@ -164,8 +180,17 @@ const LocationCoverageSelector: React.FC<LocationCoverageSelectorProps> = ({
                                 >
                                     <input
                                         type={inputType}
-                                        name={mode === 'single' ? communeGroupId : undefined}
+                                        name={communeGroupId}
+                                        value={commune}
                                         checked={isSelected}
+                                        required={required && !hasValidCommune && index === 0}
+                                        ref={index === 0 ? (input) => {
+                                            input?.setCustomValidity(required && !hasValidCommune
+                                                ? 'Selecciona al menos una comuna para continuar.' : '');
+                                        } : undefined}
+                                        onInvalid={() => setCommuneValidationAttempted(true)}
+                                        aria-invalid={showCommuneError}
+                                        aria-describedby={showCommuneError ? communeErrorId : communeHelpId}
                                         onClick={() => {
                                             if (mode === 'single' && isSelected) {
                                                 onCommunesChange([]);

@@ -240,6 +240,10 @@ test('rejects stale provider writes and rolls back without superseding the curre
 test('creates the Service and its full initial revision in one transaction', async () => {
     const pendingService = { ...baseService, is_active: false, moderation_status: 'pending' };
     const harness = createHarness((sql, params) => {
+        if (sql.includes('FROM provider_profiles')) {
+            assert.deepEqual(params, [PROVIDER_ID]);
+            return { rows: [{ coverage_region_code: 'RM', coverage_communes: ['Providencia'] }] };
+        }
         if (sql.startsWith('INSERT INTO services')) return { rows: [pendingService] };
         if (sql.startsWith('INSERT INTO service_revisions')) {
             return { rows: [revisionRow({
@@ -265,6 +269,7 @@ test('creates the Service and its full initial revision in one transaction', asy
             category: baseService.category,
             price: baseService.price,
             description: baseService.description,
+            type: 'presencial',
         },
     });
 
@@ -276,6 +281,59 @@ test('creates the Service and its full initial revision in one transaction', asy
     assert.deepEqual(harness.calls.map(({ sql }) => sql).filter((sql) =>
         ['BEGIN', 'COMMIT'].includes(sql)
     ), ['BEGIN', 'COMMIT']);
+});
+
+test('physical and hybrid creation rejects missing or invalid provider coverage without inserting a service', async () => {
+    for (const type of ['presencial', 'hibrido']) {
+        for (const profile of [
+            undefined,
+            { coverage_region_code: null, coverage_communes: [] },
+            { coverage_region_code: 'RM', coverage_communes: [] },
+            { coverage_region_code: 'RM', coverage_communes: ['Arica'] },
+            { coverage_region_code: 'XX', coverage_communes: ['Providencia'] },
+        ]) {
+            const harness = createHarness((sql) => {
+                if (sql.includes('FROM provider_profiles')) return { rows: profile ? [profile] : [] };
+                throw new Error(`Unexpected SQL: ${sql}`);
+            });
+            const service = createServiceRevisionService({ pool: harness.pool });
+            await assert.rejects(service.createServiceWithInitialRevision({
+                providerId: PROVIDER_ID,
+                proposedChanges: { title: 'Servicio', category: 'hogar', price: 5000, type },
+            }), (error) => error.code === 'PROVIDER_COVERAGE_REQUIRED' && error.statusCode === 400);
+            assert.equal(harness.calls.at(-1).sql, 'ROLLBACK');
+            assert.equal(harness.calls.some(({ sql }) => sql.startsWith('INSERT')), false);
+        }
+    }
+});
+
+test('online services can be created without geographic coverage', async () => {
+    const harness = createHarness((sql) => {
+        if (sql.startsWith('INSERT INTO services')) return { rows: [{ ...baseService, type: 'online' }] };
+        if (sql.startsWith('INSERT INTO service_revisions')) return { rows: [revisionRow({ revision_type: 'creation' })] };
+        throw new Error(`Unexpected SQL: ${sql}`);
+    });
+    const service = createServiceRevisionService({ pool: harness.pool });
+    await service.createServiceWithInitialRevision({
+        providerId: PROVIDER_ID,
+        proposedChanges: { title: 'Asesoría', category: 'hogar', price: 5000, type: 'online' },
+    });
+    assert.equal(harness.calls.at(-1).sql, 'COMMIT');
+});
+
+test('changing a service to physical or hybrid requires provider coverage', async () => {
+    for (const type of ['presencial', 'hibrido']) {
+        const harness = createHarness((sql) => {
+            if (sql.startsWith('SELECT * FROM services')) return { rows: [{ ...baseService, type: 'online' }] };
+            if (sql.includes('FROM provider_profiles')) return { rows: [] };
+            throw new Error(`Unexpected SQL: ${sql}`);
+        });
+        const service = createServiceRevisionService({ pool: harness.pool });
+        await assert.rejects(service.recordServiceChanges({
+            serviceId: SERVICE_ID, providerId: PROVIDER_ID, proposedChanges: { type },
+        }), (error) => error.code === 'PROVIDER_COVERAGE_REQUIRED');
+        assert.equal(harness.calls.at(-1).sql, 'ROLLBACK');
+    }
 });
 
 test('resubmitting a rejected creation preserves full creation review semantics', async () => {

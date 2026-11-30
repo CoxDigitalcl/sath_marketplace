@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { pool as defaultPool } from '../config/db.js';
+import { normalizeCoverageInput } from '../../shared/chileLocations.js';
 import { uploadDir } from '../config/uploadPaths.js';
 import {
     SERVICE_CHANGE_FIELDS,
@@ -195,6 +196,23 @@ export const createServiceRevisionService = ({ pool = defaultPool, mediaExists =
         }
     };
 
+    const requireProviderCoverage = async (client, providerId) => {
+        const result = await client.query(
+            `SELECT coverage_region_code, coverage_communes
+             FROM provider_profiles WHERE user_id = $1 FOR SHARE`,
+            [providerId]
+        );
+        try {
+            normalizeCoverageInput(result.rows[0]);
+        } catch {
+            throw new ServiceRevisionError(
+                'PROVIDER_COVERAGE_REQUIRED',
+                'Define una región y al menos una comuna en Perfil y KYC antes de guardar un servicio presencial o híbrido.',
+                400
+            );
+        }
+    };
+
     const getCurrentRevision = async ({ serviceId, providerId } = {}) => {
         const normalizedServiceId = normalizeIdentifier(serviceId, 'serviceId');
         const values = [normalizedServiceId];
@@ -251,6 +269,10 @@ export const createServiceRevisionService = ({ pool = defaultPool, mediaExists =
                     'No tienes autorización para modificar este Servicio.',
                     403
                 );
+            }
+
+            if (proposedChanges.type && proposedChanges.type !== 'online') {
+                await requireProviderCoverage(client, normalizedProviderId);
             }
 
             const latestResult = await client.query(
@@ -472,6 +494,9 @@ export const createServiceRevisionService = ({ pool = defaultPool, mediaExists =
         };
 
         return withTransaction(async (client) => {
+            if (creationValues.type !== 'online') {
+                await requireProviderCoverage(client, normalizedProviderId);
+            }
             const created = await client.query(
                 `INSERT INTO services (
                     provider_id,

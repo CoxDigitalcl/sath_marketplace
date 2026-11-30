@@ -456,7 +456,9 @@ export const getCommunesForRegion = (regionCode) => [...(getRegionByCode(regionC
 export const buildCoverageArea = (regionName, communes) => {
   const cleanCommunes = parseCoverageCommunes(communes);
 
-  return cleanCommunes.length > 0 ? `${regionName}: ${cleanCommunes.join(', ')}` : String(regionName ?? '').trim();
+  const summary = cleanCommunes.length > 0 ? `${regionName}: ${cleanCommunes.join(', ')}` : String(regionName ?? '').trim();
+  // coverage_area is VARCHAR(255); the complete commune list is stored separately.
+  return summary.length <= 255 ? summary : `${regionName}: ${cleanCommunes.length} comunas`;
 };
 
 export const parseCoverageCommunes = (value) => {

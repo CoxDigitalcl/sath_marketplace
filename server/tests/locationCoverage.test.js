@@ -61,6 +61,13 @@ test('normalizeCoverageInput rejects unknown regions', () => {
   );
 });
 
+test('coverage across an entire region fits the database summary while retaining every commune', () => {
+  const communes = getCommunesForRegion('RM');
+  const coverage = normalizeCoverageInput({ coverage_region_code: 'RM', coverage_communes: communes });
+  assert.ok(coverage.coverage_area.length <= 255);
+  assert.deepEqual(coverage.coverage_communes, communes);
+});
+
 test('normalizeCoverageInput rejects coverage when no valid communes remain', () => {
   assert.throws(
     () => normalizeCoverageInput({ coverage_region_code: 'RM', coverage_communes: ['No Existe'] }),
@@ -68,7 +75,7 @@ test('normalizeCoverageInput rejects coverage when no valid communes remain', ()
   );
 });
 
-test('allows provider profile payloads to omit coverage during progressive onboarding', () => {
+test('optional coverage normalizer preserves empty values for legacy consumers', () => {
   assert.deepEqual(normalizeOptionalCoverageInput({}), {
     coverage_region_code: null,
     coverage_region_name: null,

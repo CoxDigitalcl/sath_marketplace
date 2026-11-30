@@ -21,6 +21,10 @@ test('service revision transitions execute against PostgreSQL', { skip: !databas
     await setup.query(`CREATE SCHEMA "${schemaName}"`);
     await setup.query(`SET search_path TO "${schemaName}"`);
     await setup.query('CREATE TABLE users (id UUID PRIMARY KEY)');
+    await setup.query(`CREATE TABLE provider_profiles (
+        user_id UUID PRIMARY KEY REFERENCES users(id),
+        coverage_region_code VARCHAR(10), coverage_communes JSONB DEFAULT '[]'::jsonb
+    )`);
     const schema = fs.readFileSync(new URL('../scripts/schema.sql', import.meta.url), 'utf8');
     await setup.query(schema.match(/CREATE TABLE IF NOT EXISTS services \([\s\S]*?\n\);/u)[0]);
     await setup.query(fs.readFileSync(new URL('../scripts/migrations/add_service_revisions.sql', import.meta.url), 'utf8'));
@@ -36,6 +40,26 @@ test('service revision transitions execute against PostgreSQL', { skip: !databas
     const decide = (revision, extra = {}) => revisions.decideRevision({
         revisionId: revision.id, expectedRevisionId: revision.id, adminId,
         decision: 'approved', checklistItems: FULL_REVIEW_CHECKLIST_ITEMS, ...extra,
+    });
+
+    await t.test('requires real provider coverage before inserting physical or hybrid services', async () => {
+        const createPhysical = (type) => revisions.createServiceWithInitialRevision({ providerId, proposedChanges: {
+            title: 'Cobertura de prueba', category: 'hogar', price: 15000, type,
+        } });
+        const count = async () => Number((await pool.query('SELECT COUNT(*) AS count FROM services')).rows[0].count);
+        const before = await count();
+        await pool.query('INSERT INTO provider_profiles (user_id) VALUES ($1)', [providerId]);
+        for (const [region, communes] of [[null, []], ['RM', []], [null, ['Providencia']], ['RM', ['Arica']]]) {
+            await pool.query('UPDATE provider_profiles SET coverage_region_code = $2, coverage_communes = $3::jsonb WHERE user_id = $1', [providerId, region, JSON.stringify(communes)]);
+            for (const type of ['presencial', 'hibrido']) {
+                await assert.rejects(createPhysical(type), (error) => error.code === 'PROVIDER_COVERAGE_REQUIRED');
+            }
+        }
+        assert.equal(await count(), before);
+        await pool.query(`UPDATE provider_profiles SET coverage_region_code = 'RM', coverage_communes = '["Providencia"]'::jsonb WHERE user_id = $1`, [providerId]);
+        const created = await createPhysical('presencial');
+        assert.equal(created.service.isActive, false);
+        assert.equal(await count(), before + 1);
     });
 
     await t.test('approves a full creation and commits publication, snapshot and audit together', async () => {
